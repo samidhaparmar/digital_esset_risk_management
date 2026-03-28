@@ -1,0 +1,9 @@
+{
+  "name": "Institutional Digital Asset Surveillance & Risk Terminal",
+  "short_name": "Risk Terminal",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#F5F7FA",
+  "theme_color": "#0F766E",
+  "description": "Flutter Web shell for the surveillance and risk terminal."
+}

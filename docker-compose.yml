@@ -1,0 +1,149 @@
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: digital-asset-frontend
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: digital-asset-backend
+    environment:
+      BACKEND_ENV: ${BACKEND_ENV:-development}
+      BACKEND_APP_NAME: ${BACKEND_APP_NAME:-Institutional Digital Asset Surveillance & Risk Terminal API}
+      BACKEND_API_V1_PREFIX: ${BACKEND_API_V1_PREFIX:-/api/v1}
+      POSTGRES_DB: ${POSTGRES_DB:-digital_asset_risk}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_ECHO: ${POSTGRES_ECHO:-false}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RQ_QUEUE_NAME: ${RQ_QUEUE_NAME:-default}
+      RQ_JOB_TIMEOUT: ${RQ_JOB_TIMEOUT:-300}
+      BACKEND_JWT_SECRET_KEY: ${BACKEND_JWT_SECRET_KEY:-change-this-in-production}
+      BACKEND_JWT_ALGORITHM: ${BACKEND_JWT_ALGORITHM:-HS256}
+      BACKEND_JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${BACKEND_JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      INGESTION_MODE: ${INGESTION_MODE:-auto}
+      INGESTION_ENABLE_DEMO_FALLBACK: ${INGESTION_ENABLE_DEMO_FALLBACK:-true}
+      INGESTION_HTTP_TIMEOUT_SECONDS: ${INGESTION_HTTP_TIMEOUT_SECONDS:-20}
+      INGESTION_HTTP_USER_AGENT: ${INGESTION_HTTP_USER_AGENT:-digital-asset-risk-terminal/0.1}
+      MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-coingecko}
+      MARKET_DATA_BASE_URL: ${MARKET_DATA_BASE_URL:-https://api.coingecko.com/api/v3}
+      MARKET_DATA_API_KEY: ${MARKET_DATA_API_KEY:-}
+      MARKET_DATA_ASSET_MAP: ${MARKET_DATA_ASSET_MAP:-BTC:bitcoin,ETH:ethereum}
+      BLOCKCHAIN_DATA_PROVIDER: ${BLOCKCHAIN_DATA_PROVIDER:-etherscan}
+      BLOCKCHAIN_DATA_BASE_URL: ${BLOCKCHAIN_DATA_BASE_URL:-https://api.etherscan.io/v2/api}
+      BLOCKCHAIN_API_KEY: ${BLOCKCHAIN_API_KEY:-}
+      BLOCKCHAIN_CHAIN_ID: ${BLOCKCHAIN_CHAIN_ID:-1}
+      BLOCKCHAIN_START_BLOCK: ${BLOCKCHAIN_START_BLOCK:-0}
+      BLOCKCHAIN_MAX_TRANSACTIONS_PER_WALLET: ${BLOCKCHAIN_MAX_TRANSACTIONS_PER_WALLET:-25}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: digital-asset-worker
+    command: ["python", "-m", "app.tasks.worker"]
+    environment:
+      BACKEND_ENV: ${BACKEND_ENV:-development}
+      BACKEND_APP_NAME: ${BACKEND_APP_NAME:-Institutional Digital Asset Surveillance & Risk Terminal API}
+      BACKEND_API_V1_PREFIX: ${BACKEND_API_V1_PREFIX:-/api/v1}
+      POSTGRES_DB: ${POSTGRES_DB:-digital_asset_risk}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_ECHO: ${POSTGRES_ECHO:-false}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      RQ_QUEUE_NAME: ${RQ_QUEUE_NAME:-default}
+      RQ_JOB_TIMEOUT: ${RQ_JOB_TIMEOUT:-300}
+      BACKEND_JWT_SECRET_KEY: ${BACKEND_JWT_SECRET_KEY:-change-this-in-production}
+      BACKEND_JWT_ALGORITHM: ${BACKEND_JWT_ALGORITHM:-HS256}
+      BACKEND_JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${BACKEND_JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      INGESTION_MODE: ${INGESTION_MODE:-auto}
+      INGESTION_ENABLE_DEMO_FALLBACK: ${INGESTION_ENABLE_DEMO_FALLBACK:-true}
+      INGESTION_HTTP_TIMEOUT_SECONDS: ${INGESTION_HTTP_TIMEOUT_SECONDS:-20}
+      INGESTION_HTTP_USER_AGENT: ${INGESTION_HTTP_USER_AGENT:-digital-asset-risk-terminal/0.1}
+      MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-coingecko}
+      MARKET_DATA_BASE_URL: ${MARKET_DATA_BASE_URL:-https://api.coingecko.com/api/v3}
+      MARKET_DATA_API_KEY: ${MARKET_DATA_API_KEY:-}
+      MARKET_DATA_ASSET_MAP: ${MARKET_DATA_ASSET_MAP:-BTC:bitcoin,ETH:ethereum}
+      BLOCKCHAIN_DATA_PROVIDER: ${BLOCKCHAIN_DATA_PROVIDER:-etherscan}
+      BLOCKCHAIN_DATA_BASE_URL: ${BLOCKCHAIN_DATA_BASE_URL:-https://api.etherscan.io/v2/api}
+      BLOCKCHAIN_API_KEY: ${BLOCKCHAIN_API_KEY:-}
+      BLOCKCHAIN_CHAIN_ID: ${BLOCKCHAIN_CHAIN_ID:-1}
+      BLOCKCHAIN_START_BLOCK: ${BLOCKCHAIN_START_BLOCK:-0}
+      BLOCKCHAIN_MAX_TRANSACTIONS_PER_WALLET: ${BLOCKCHAIN_MAX_TRANSACTIONS_PER_WALLET:-25}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: digital-asset-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-digital_asset_risk}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-digital_asset_risk}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    container_name: digital-asset-redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: digital-asset-nginx
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_healthy
+    ports:
+      - "${NGINX_PORT:-8080}:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
